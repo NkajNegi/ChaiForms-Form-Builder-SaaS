@@ -1,0 +1,1 @@
+ALTER TABLE "forms" ADD COLUMN "theme" varchar(50) DEFAULT 'slate' NOT NULL;

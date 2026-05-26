@@ -8,6 +8,34 @@
       "when": 1767592965691,
       "tag": "0000_dusty_morg",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1779718879692,
+      "tag": "0001_silly_sunspot",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1779809704726,
+      "tag": "0002_daffy_baron_strucker",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1779811208690,
+      "tag": "0003_fancy_doctor_faustus",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1779812055851,
+      "tag": "0004_broken_trauma",
+      "breakpoints": true
     }
   ]
 }
