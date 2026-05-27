@@ -7,6 +7,7 @@ import Link from "next/link";
 import { FormField } from "@repo/services/forms/schema";
 import { CsvExportButton } from "~/components/csv-export-button";
 import { ResponsesTable } from "~/components/responses-table";
+import { AnalyticsClient } from "~/components/analytics-client";
 
 export default async function ResponsesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -74,6 +75,8 @@ export default async function ResponsesPage({ params }: { params: Promise<{ id: 
           </CardHeader>
         </Card>
       </div>
+
+      <AnalyticsClient responses={responses as any} fields={fields} />
 
       <Card>
         <CardHeader>

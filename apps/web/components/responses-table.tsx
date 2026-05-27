@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { Input } from "~/components/ui/input";
 import { Button } from "~/components/ui/button";
@@ -19,13 +19,22 @@ interface ResponsesTableProps {
 
 export function ResponsesTable({ responses, fields }: ResponsesTableProps) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery);
+      setCurrentPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   // Filter responses based on search query matching any answer cell
   const filteredResponses = responses.filter((response) => {
-    if (!searchQuery) return true;
-    const query = searchQuery.toLowerCase();
+    if (!debouncedQuery) return true;
+    const query = debouncedQuery.toLowerCase();
     
     // Check submission date
     const dateStr = new Date(response.submittedAt).toLocaleString().toLowerCase();

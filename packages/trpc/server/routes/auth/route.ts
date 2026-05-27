@@ -1,3 +1,4 @@
+/// <reference path="../../bcryptjs.d.ts" />
 import { z, zodUndefinedModel } from "../../schema";
 import { userService } from "../../services";
 import { getAuthenticationMethodOutputSchema } from "@repo/services/user/model";
@@ -59,6 +60,13 @@ export const authRouter = router({
         })
         .returning();
 
+      if (!newUser) {
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Failed to create user.",
+        });
+      }
+
       return {
         success: true,
         message: "User registered successfully.",
@@ -97,6 +105,12 @@ export const authRouter = router({
       }
 
       const user = userResult[0];
+      if (!user) {
+        throw new TRPCError({
+          code: "UNAUTHORIZED",
+          message: "Invalid email or password.",
+        });
+      }
 
       if (!user.passwordHash) {
         throw new TRPCError({
@@ -212,11 +226,12 @@ export const authRouter = router({
         .where(eq(sessionsTable.token, token))
         .limit(1);
 
-      if (sessionResult.length === 0 || sessionResult[0].session.expiresAt < new Date()) {
+      const result = sessionResult[0];
+      if (!result || result.session.expiresAt < new Date()) {
         return { user: null };
       }
 
-      const { user } = sessionResult[0];
+      const { user } = result;
       return {
         user: {
           id: user.id,

@@ -31,6 +31,7 @@ export const formsTable = pgTable("forms", {
   conditionalRules: jsonb("conditional_rules").notNull().default([]),
   isArchived: boolean("is_archived").notNull().default(false),
   fields: jsonb("fields").notNull().default([]),
+  webhookUrl: text("webhook_url"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")
     .defaultNow()

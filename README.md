@@ -57,9 +57,15 @@ A production-style form builder SaaS where users can create dynamic forms, publi
    ```
 
 ## 🔐 Demo Credentials
-You can log in to the creator dashboard using these credentials:
+You can log in to the creator dashboard or administration panel using these credentials:
+
+**Creator Account (User Role)**
 - **Email**: `demo@example.com`
-- **Password**: `password123`
+- **Password**: `demo123`
+
+**Platform Admin Account (Admin Role)**
+- **Email**: `admin@example.com`
+- **Password**: `admin123`
 
 ## 📚 API Documentation
 The interactive Scalar API documentation is available at:

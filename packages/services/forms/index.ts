@@ -17,17 +17,64 @@ class FormService {
     this.emailService = emailService;
   }
   public async createForm(userId: string, data: z.infer<typeof CreateFormSchema>) {
-    const slug = `${data.title.toLowerCase().replace(/ /g, "-")}-${Math.random().toString(36).substring(2, 8)}`;
+    const slug = `${data.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")}-${Math.random().toString(36).substring(2, 8)}`;
+    
+    let fields: FormField[] = [];
+    let description = data.description || "";
+    
+    if (data.templateId === "contact_us") {
+      description = description || "Get in touch with us. Fill out this form and we'll get back to you shortly.";
+      fields = [
+        { id: "name", type: "text", label: "Full Name", required: true },
+        { id: "email", type: "email", label: "Email Address", required: true },
+        { id: "message", type: "long_text", label: "Message", required: true },
+      ];
+    } else if (data.templateId === "rsvp") {
+      description = description || "RSVP for our upcoming event.";
+      fields = [
+        { id: "name", type: "text", label: "Full Name", required: true },
+        { 
+          id: "attendance", 
+          type: "select", 
+          label: "Will you attend?", 
+          required: true,
+          options: [
+            { label: "Yes, I will attend", value: "yes" },
+            { label: "No, I cannot attend", value: "no" }
+          ]
+        },
+        { id: "dietary", type: "long_text", label: "Dietary Restrictions / Special Requests", required: false },
+      ];
+    } else if (data.templateId === "feedback") {
+      description = description || "Tell us what you think. Your feedback helps us improve.";
+      fields = [
+        { id: "rating", type: "rating", label: "Overall Satisfaction", required: true },
+        { id: "liked", type: "long_text", label: "What did you like most?", required: false },
+        { id: "improvements", type: "long_text", label: "Suggestions for improvement", required: false },
+      ];
+    } else if (data.templateId === "multi_page_survey") {
+      description = description || "A comprehensive multi-page survey demonstration.";
+      fields = [
+        { id: "name", type: "text", label: "What is your name?", required: true },
+        { id: "email", type: "email", label: "Email Address", required: true },
+        { id: "pb1", type: "page_break", label: "Page Break", required: false },
+        { id: "rating", type: "rating", label: "How would you rate our platform?", required: true },
+        { id: "comments", type: "long_text", label: "Any additional comments?", required: false },
+        { id: "pb2", type: "page_break", label: "Page Break", required: false },
+        { id: "sig", type: "signature", label: "Signature Confirmation", required: true },
+      ];
+    }
+
     const [form] = await db
       .insert(formsTable)
       .values({
         userId,
         title: data.title,
-        description: data.description,
+        description,
         slug,
         visibility: "private",
         isPublished: false,
-        fields: [],
+        fields,
       })
       .returning();
     return form;
@@ -236,6 +283,13 @@ class FormService {
       console.error("Failed to send notification emails:", err);
     });
 
+    // Trigger webhook dispatch if configured
+    if (form.webhookUrl) {
+      this.sendWebhookPayload(form.webhookUrl, form, response).catch((err) => {
+        console.error("Failed to dispatch webhook:", err);
+      });
+    }
+
     return response;
   }
 
@@ -261,18 +315,31 @@ class FormService {
     fields.forEach((field) => {
       let fieldSchema: z.ZodTypeAny;
       const validations = field.validations || {};
+      const customMsg = validations.customErrorMsg;
 
       switch (field.type) {
+        case "page_break": {
+          fieldSchema = z.any().optional().nullable();
+          break;
+        }
+        case "signature": {
+          let s = z.string({ message: customMsg || `${field.label} must be a valid signature` });
+          if (field.required) {
+            s = s.min(1, customMsg || `${field.label} is required`);
+          }
+          fieldSchema = s;
+          break;
+        }
         case "email": {
-          let s = z.string().email(`${field.label} must be a valid email`);
+          let s = z.string().email(customMsg || `${field.label} must be a valid email`);
           if (validations.min !== undefined && validations.min !== null) {
-            s = s.min(validations.min, `${field.label} must be at least ${validations.min} characters`);
+            s = s.min(validations.min, customMsg || `${field.label} must be at least ${validations.min} characters`);
           }
           if (validations.max !== undefined && validations.max !== null) {
-            s = s.max(validations.max, `${field.label} must be at most ${validations.max} characters`);
+            s = s.max(validations.max, customMsg || `${field.label} must be at most ${validations.max} characters`);
           }
           if (validations.pattern) {
-            s = s.regex(new RegExp(validations.pattern), `${field.label} format is invalid`);
+            s = s.regex(new RegExp(validations.pattern), customMsg || `${field.label} format is invalid`);
           }
           fieldSchema = s;
           break;
@@ -280,31 +347,35 @@ class FormService {
         case "long_text":
         case "select":
         case "date": {
-          let s = z.string();
+          let s = z.string({ message: customMsg || `${field.label} must be a string` });
           if (validations.min !== undefined && validations.min !== null) {
-            s = s.min(validations.min, `${field.label} must be at least ${validations.min} characters`);
+            s = s.min(validations.min, customMsg || `${field.label} must be at least ${validations.min} characters`);
           }
           if (validations.max !== undefined && validations.max !== null) {
-            s = s.max(validations.max, `${field.label} must be at most ${validations.max} characters`);
+            s = s.max(validations.max, customMsg || `${field.label} must be at most ${validations.max} characters`);
           }
           if (validations.pattern) {
-            s = s.regex(new RegExp(validations.pattern), `${field.label} format is invalid`);
+            s = s.regex(new RegExp(validations.pattern), customMsg || `${field.label} format is invalid`);
           }
           fieldSchema = s;
           break;
         }
         case "multi_select": {
-          fieldSchema = z.array(z.string());
+          let a = z.array(z.string(), { message: customMsg || `${field.label} must be an array` });
+          if (field.required) {
+            a = a.min(1, customMsg || `${field.label} requires at least one selection`);
+          }
+          fieldSchema = a;
           break;
         }
         case "number":
         case "rating": {
-          let n = z.number({ message: `${field.label} must be a number` });
+          let n = z.number({ message: customMsg || `${field.label} must be a number` });
           if (validations.min !== undefined && validations.min !== null) {
-            n = n.min(validations.min, `${field.label} must be at least ${validations.min}`);
+            n = n.min(validations.min, customMsg || `${field.label} must be at least ${validations.min}`);
           }
           if (validations.max !== undefined && validations.max !== null) {
-            n = n.max(validations.max, `${field.label} must be at most ${validations.max}`);
+            n = n.max(validations.max, customMsg || `${field.label} must be at most ${validations.max}`);
           }
           fieldSchema = z.preprocess((val) => {
             if (typeof val === "string" && val !== "") return Number(val);
@@ -317,19 +388,19 @@ class FormService {
             if (val === "true" || val === true) return true;
             if (val === "false" || val === false) return false;
             return val;
-          }, z.boolean());
+          }, z.boolean({ message: customMsg || `${field.label} must be a checkbox` }));
           break;
         }
         default: {
-          let s = z.string();
+          let s = z.string({ message: customMsg || `${field.label} must be a string` });
           if (validations.min !== undefined && validations.min !== null) {
-            s = s.min(validations.min, `${field.label} must be at least ${validations.min} characters`);
+            s = s.min(validations.min, customMsg || `${field.label} must be at least ${validations.min} characters`);
           }
           if (validations.max !== undefined && validations.max !== null) {
-            s = s.max(validations.max, `${field.label} must be at most ${validations.max} characters`);
+            s = s.max(validations.max, customMsg || `${field.label} must be at most ${validations.max} characters`);
           }
           if (validations.pattern) {
-            s = s.regex(new RegExp(validations.pattern), `${field.label} format is invalid`);
+            s = s.regex(new RegExp(validations.pattern), customMsg || `${field.label} format is invalid`);
           }
           fieldSchema = s;
           break;
@@ -343,9 +414,9 @@ class FormService {
 
       if (field.required) {
         if (fieldSchema instanceof z.ZodString) {
-          fieldSchema = fieldSchema.min(1, `${field.label} is required`);
+          fieldSchema = fieldSchema.min(1, customMsg || `${field.label} is required`);
         } else if (fieldSchema instanceof z.ZodArray) {
-          fieldSchema = fieldSchema.min(1, `${field.label} requires at least one selection`);
+          fieldSchema = fieldSchema.min(1, customMsg || `${field.label} requires at least one selection`);
         }
       } else {
         fieldSchema = fieldSchema.optional().nullable();
@@ -401,6 +472,33 @@ class FormService {
       }
     } catch (err) {
       console.error("Error in sendNotificationEmails:", err);
+    }
+  }
+
+  private async sendWebhookPayload(webhookUrl: string, form: any, response: any) {
+    try {
+      const payload = {
+        event: "form.submitted",
+        formId: form.id,
+        formSlug: form.slug,
+        formTitle: form.title,
+        responseId: response.id,
+        submittedAt: response.submittedAt,
+        answers: response.answers,
+      };
+
+      const res = await fetch(webhookUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "User-Agent": "SassForms-Webhook-Dispatcher/1.0",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      console.log(`Webhook dispatched to ${webhookUrl}. Status: ${res.status}`);
+    } catch (err) {
+      console.error(`Error dispatching webhook to ${webhookUrl}:`, err);
     }
   }
 }

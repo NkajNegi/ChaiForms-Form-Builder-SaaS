@@ -10,6 +10,8 @@ export const FieldTypeSchema = z.enum([
   "checkbox",
   "rating",
   "date",
+  "page_break",
+  "signature",
 ]);
 
 export type FieldType = z.infer<typeof FieldTypeSchema>;
@@ -23,6 +25,7 @@ export const FieldValidationSchema = z.object({
   min: z.number().optional(),
   max: z.number().optional(),
   pattern: z.string().optional(),
+  customErrorMsg: z.string().optional(),
 });
 
 export const FormFieldSchema = z.object({
@@ -42,6 +45,7 @@ export const FormSchemaJSONSchema = z.array(FormFieldSchema);
 export const CreateFormSchema = z.object({
   title: z.string().min(1, "Title is required"),
   description: z.string().optional(),
+  templateId: z.string().optional(),
 });
 
 export const UpdateFormSchema = z.object({
@@ -62,6 +66,7 @@ export const UpdateFormSchema = z.object({
     z.number().nullable().optional()
   ),
   conditionalRules: z.array(z.any()).optional(),
+  webhookUrl: z.string().url("Must be a valid URL").or(z.literal("")).nullable().optional(),
 });
 
 export const SubmitResponseSchema = z.object({
